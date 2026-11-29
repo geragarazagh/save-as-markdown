@@ -10,6 +10,7 @@ enum Settings {
     static let suite = "4PWXU4KC48.com.geragaraza.SaveAsMarkdown"
     static var store: UserDefaults { UserDefaults(suiteName: suite) ?? .standard }
     /// The time the app launched the helper only to have it registered (AppDelegate.registerHelper); not a setting.
+    // nosemgrep (the name of a settings key, not a secret)
     static let registerKey = "registerLaunch"
 
     /// "desktop" | "downloads" | "documents" | "none" | an absolute folder path.
