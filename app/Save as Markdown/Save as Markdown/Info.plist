@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><!-- nosemgrep: ATS-consider-pinning (the only connection is Sparkle's update check to GitHub; feed and update are verified by their EdDSA signature, not by the TLS key) -->
+<dict>
+	<key>SFSafariWebExtensionConverterVersion</key>
+	<string>27.2</string>
+	<!-- Updates (Updates.swift): Sparkle reads the newest release's feed only while the app runs, that is while its
+	     window is open; never after a save (his word 2026-11-29). Sandboxed, so the install goes through Sparkle's
+	     Installer XPC service (SUEnableInstallerLauncherService). -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/geragarazagh/save-as-markdown/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>URlTczL/bZGecdDnRO3qHJgOYtOCe5FOPhKetm3FNqY=</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+</dict>
+</plist>
