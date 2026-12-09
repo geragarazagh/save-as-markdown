@@ -74,8 +74,11 @@
     const meta = [channel && `Канал: ${channel}${subs ? ` (${subs})` : ""}`, info, likes].filter(Boolean).join("\n");
     let body = "";
     try {
-      const r = await new Cls(document.cloneNode(true), { url: location.href, markdown: true }).parseAsync();
-      body = r.content || "";
+      // Pick the video's own caption language from its title (otherwise Defuddle prefers English when a video has
+      // multiple manual tracks, e.g. en/de/pl/uk on a Ukrainian video) and strip styled <font> tags / zero-width spaces.
+      const lang = /[іїєґ]/i.test(title) ? "uk" : /[а-яё]/i.test(title) ? "ru" : undefined;
+      const r = await new Cls(document.cloneNode(true), { url: location.href, markdown: true, ...(lang ? { language: lang } : {}) }).parseAsync();
+      body = (r.content || "").replace(/\\?<\/?font\b[^>]*>/gi, "").replace(/\u200b+/g, "").replace(/[ \t]{2,}/g, " ");
     } catch (e) {}
     const comments = [...document.querySelectorAll("ytd-comment-thread-renderer")].map((c) => {
       const a = clean((c.querySelector("#author-text") || {}).innerText);
