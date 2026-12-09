@@ -15,3 +15,5 @@ brew install geragarazagh/tap/save-as-markdown
 ```
 
 Or download [`SaveAsMarkdown.dmg`](https://github.com/geragarazagh/save-as-markdown/releases/latest/download/SaveAsMarkdown.dmg).
+
+With no window, set from the command line: [Save as Markdown CLI](https://github.com/geragarazagh/save-as-markdown-cli).
