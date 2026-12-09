@@ -171,7 +171,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         saveTo.target = self; saveTo.action = #selector(saveToChanged)
         copy.autoenablesItems = false
         copy.target = self; copy.action = #selector(copyChanged)
-        for (title, value) in [("Nothing", "none"), ("Markdown", "markdown"), ("File Path", "path")] {
+        for (title, value) in [("Nothing", "none"), ("Markdown", "markdown"), ("File Path", "path"), ("File", "file")] {
             copy.addItem(withTitle: title); copy.lastItem?.representedObject = value
         }
         let safari = NSButton(title: "Safari Settings…", target: self, action: #selector(openSafariSettings))
@@ -248,11 +248,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         add("Don’t Save", "none")
         saveTo.selectItem(at: saveTo.indexOfItem(withRepresentedObject: current))
 
-        // Don’t Save leaves the Markdown on the clipboard as the only result; File Path needs a file.
+        // Don’t Save leaves the Markdown on the clipboard as the only result; File Path and File need a file.
         let noFile = current == "none"
         for item in copy.itemArray {
             let v = item.representedObject as? String
-            item.isEnabled = !(noFile && (v == "none" || v == "path"))
+            item.isEnabled = !(noFile && (v == "none" || v == "path" || v == "file"))
         }
         copy.selectItem(at: copy.indexOfItem(withRepresentedObject: Settings.effectiveCopy))
         place(saveTo, y: Self.topRow)
