@@ -1,0 +1,34 @@
+---
+name: save-as-markdown
+description: "Installs and explains Save as Markdown for Mac, windowed edition: «Save as Markdown» in the right-click menu saves a Safari page (YouTube with its transcript) or text selected in any app as a .md file; where files go and what is copied are set in its small window. Use when installing it, checking why a save did not appear, or choosing between the windowed and the CLI edition."
+license: MIT
+compatibility: "Apple silicon Mac, macOS 13+."
+---
+
+# Save as Markdown
+
+A right-click saves the Safari page as Markdown (YouTube: the video's transcript included), or the selected text of any app through the Services menu, into a file «YYYY-MM-DD HH-MM-SS Title.md».
+
+## Install
+
+```sh
+brew install geragarazagh/tap/save-as-markdown
+```
+
+Then the user ticks the extension in Safari > Settings > Extensions and allows websites (Safari's rule: no command can do it). The app's window has a button that opens that page.
+
+## Settings
+
+All in the app's window: Save To (Desktop, Downloads, Documents, a chosen folder, or none: the Markdown is only copied), Copy (nothing, the Markdown, the file's path, or the file itself), the Safari extension's state, Check for Updates. Closing the window quits the app; nothing runs in the background.
+
+To set it from a terminal, or for an agent, use the CLI edition instead (`brew install geragarazagh/tap/save-as-markdown-cli`, skill `save-as-markdown-cli`): the same app with no window, same settings. Only one edition is installed at a time.
+
+## When a save does not appear
+
+- Safari: the extension is off or not allowed on the site (Safari > Settings > Extensions, then Websites).
+- Other apps: the item may sit under Services in the right-click menu when many services are on; text must be selected.
+- The file goes to the Save To folder; with «none» only the clipboard gets the Markdown.
+
+## Customizing & rebuilding from source
+
+Clone `https://github.com/geragarazagh/save-as-markdown`, read `AGENTS.md`, run `./build` (full Xcode; Developer ID signing, as the extension and the app group need it).
