@@ -7,7 +7,7 @@ compatibility: "Apple silicon Mac, macOS 13+."
 
 # Save as Markdown
 
-A right-click saves the Safari page as Markdown (YouTube: the video's transcript included), or the selected text of any app through the Services menu, into a file «YYYY-MM-DD HH-MM-SS Title.md».
+A right-click saves the Safari page as Markdown (YouTube: the video's transcript included), or the selected text of any app through the Services menu, into a file «YYYY-MM-DD HH-MM-SS Title.md». Title is the page's title in Safari, the selection's first line elsewhere.
 
 ## Install
 
@@ -15,11 +15,11 @@ A right-click saves the Safari page as Markdown (YouTube: the video's transcript
 brew install geragarazagh/tap/save-as-markdown
 ```
 
-Then the user ticks the extension in Safari > Settings > Extensions and allows websites (Safari's rule: no command can do it). The app's window has a button that opens that page.
+Open the app once (it registers the Services item), then the user ticks the extension in Safari > Settings > Extensions and allows websites (Safari's rule: no command can do it). The app's window has a button that opens that page.
 
 ## Settings
 
-All in the app's window: Save To (Desktop, Downloads, Documents, a chosen folder, or none: the Markdown is only copied), Copy (nothing, the Markdown, the file's path, or the file itself), the Safari extension's state, Check for Updates. Closing the window quits the app; nothing runs in the background.
+All in the app's window: Save To (Desktop, Downloads, Documents, a chosen folder, or none: the Markdown is only copied), Copy (nothing, the Markdown, the file's path, or the file itself), a button to Safari's settings, Check for Updates. At first: Desktop, nothing copied. A chosen folder must lie under the home folder or /Volumes. Closing the window quits the app; nothing runs in the background.
 
 To set it from a terminal, or for an agent, use the CLI edition instead (`brew install geragarazagh/tap/save-as-markdown-cli`, skill `save-as-markdown-cli`): the same app with no window, same settings. Only one edition is installed at a time.
 
@@ -31,4 +31,4 @@ To set it from a terminal, or for an agent, use the CLI edition instead (`brew i
 
 ## Customizing & rebuilding from source
 
-Clone `https://github.com/geragarazagh/save-as-markdown`, read `AGENTS.md`, run `./build` (full Xcode; Developer ID signing, as the extension and the app group need it).
+Clone `https://github.com/geragarazagh/save-as-markdown`, read `AGENTS.md`, run `./build` (full Xcode with Icon Composer; the signing identity in `build`, the team in the Xcode project and the team prefix of the app group are the author's: put your own there, the extension and the app group need Developer ID signing).
