@@ -163,7 +163,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         @discardableResult func row(_ index: Int, _ label: String, _ control: NSControl) -> NSTextField {
             let y = Self.topRow - Self.pitch * CGFloat(index)
             let l = text(label, .systemFont(ofSize: 13), .labelColor, NSRect(x: M, y: y, width: 150, height: 18), .left)
-            control.setAccessibilityTitleUIElement(l)   // VoiceOver: «Copy», not the popup's value alone
+            if control is NSPopUpButton { control.setAccessibilityTitleUIElement(l) }   // VoiceOver: «Copy», not the popup's value alone
             control.controlSize = .small
             control.font = .systemFont(ofSize: 11)
             control.refusesFirstResponder = true
@@ -266,11 +266,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     /// An extension that is off is why nothing happens in Safari, and only Safari's settings turn it on: said the way Fully
     /// says it of macOS's double-click. Asked each time the window comes to the front, since the switch is flipped elsewhere.
     func refreshExtension() {
-        SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: "com.geragaraza.SaveAsMarkdown.Extension") { [weak self] state, _ in
+        SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: extensionBundleIdentifier) { @Sendable [weak self] state, _ in
+            let on = state?.isEnabled   // answered off the main thread
             DispatchQueue.main.async {
-                guard let label = self?.extensionLabel, let state else { return }   // unknown: nothing is claimed
-                label.stringValue = state.isEnabled ? "Safari Extension" : "Safari Extension: Off"
-                label.textColor = state.isEnabled ? .labelColor : .systemRed
+                guard let label = self?.extensionLabel, let on else { return }   // unknown: nothing is claimed
+                label.stringValue = on ? "Safari Extension" : "Safari Extension: Off"
+                label.textColor = on ? .labelColor : .systemRed
             }
         }
     }
