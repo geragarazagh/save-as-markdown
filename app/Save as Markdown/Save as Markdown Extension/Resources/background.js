@@ -71,5 +71,5 @@ function themeIcon() {
 themeIcon();
 if (globalThis.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeIcon);
 
-browser.action.onClicked.addListener((tab) => snap(tab, false));
+browser.action.onClicked.addListener((tab) => snap(tab, true));   // one button, as one item: the selection when there is one
 browser.contextMenus.onClicked.addListener((info, tab) => snap(tab, false));
