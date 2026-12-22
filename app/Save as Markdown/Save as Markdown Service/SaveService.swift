@@ -3,6 +3,7 @@
 // over RTF, WebKit HTML, Chromium and Electron plain text only; whatever rich text comes is turned into Markdown
 // (headings, bold, italic, code, strikethrough, links, lists, tables), plain text is saved as it is. Opus 5.5, 2026-11-29.
 import AppKit
+import UniformTypeIdentifiers
 
 final class SaveService: NSObject {
     /// How long the helper stays after its last save, so a run of saves meets a running helper. A person's next save
@@ -46,6 +47,12 @@ final class SaveService: NSObject {
     }
 
     @objc func saveAsMarkdown(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        // Files picked in Finder (NSSendFileTypes in Info.plist). First, since an app that sends text never sends these:
+        // a file's address is not among the send types it is asked for.
+        if let files = pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
+            save(files)
+            return
+        }
         // Only the copy out of the pasteboard happens while the other app waits; the conversion runs after it is free.
         let rtf = pboard.data(forType: .rtf)
         let html = rtf == nil ? pboard.data(forType: .html) : nil
@@ -71,6 +78,33 @@ final class SaveService: NSObject {
                 finish(Self.markdown(rtf.flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) }, web: false, plain: plain))
             }
         }
+    }
+
+    /// The files one after another off the main thread, then all of them delivered at once, so that the clipboard gets
+    /// every one of them. A file that cannot be read does not hold up the others.
+    private func save(_ files: [URL]) {
+        inFlight += 1
+        work.addOperation { [self] in
+            let read = Self.read(files)
+            DispatchQueue.main.async { [self] in
+                let unsaved = MarkdownFile.deliver(read.docs).errors.map(\.localizedDescription)
+                for reason in read.failed + unsaved { errors.add(reason, file: true) }
+                inFlight -= 1
+                stay(Self.idleAfterSave)
+            }
+        }
+    }
+
+    private static func read(_ files: [URL]) -> (docs: [(title: String, md: String)], failed: [String]) {
+        var docs: [(title: String, md: String)] = [], failed: [String] = []
+        for url in files {
+            autoreleasepool {
+                // Named by the file: that is what the person picked, and the date in front tells the two apart.
+                do { docs.append((url.deletingPathExtension().lastPathComponent, try DocumentFile.markdown(url))) }
+                catch { failed.append(error.localizedDescription) }
+            }
+        }
+        return (docs, failed)
     }
 
     /// Off the main thread: the name, then the file and the copy on the main thread (deliver touches the general
@@ -142,6 +176,67 @@ final class SaveService: NSObject {
         sub(#"\\([\\`*_{}\[\]()#+\-.!|<>~])"#, "$1")                  // escapes
         if t.contains("|") { sub(#"\s*\|\s*"#, " ") }                // a table row: its cells
         return t.trimmingCharacters(in: CharacterSet(charactersIn: "#>*-_`|~ \t"))
+    }
+}
+
+/// A document from Finder as Markdown: Word, OpenDocument, rich text and saved web pages, read by the system's own
+/// importers and written by the same MarkdownWriter as a selection. Opus 5.6, 2026-12-22.
+enum DocumentFile {
+    /// What Info.plist's NSSendFileTypes offers the item on, and the importer for each. The importer is named, never
+    /// guessed from the content: a web page renamed to .doc must not reach the HTML import around HTMLScrub.
+    static let types: [(id: String, type: NSAttributedString.DocumentType)] = [
+        ("org.openxmlformats.wordprocessingml.document", .officeOpenXML),
+        ("com.microsoft.word.doc", .docFormat),
+        ("org.oasis-open.opendocument.text", .openDocument),
+        ("com.apple.rtfd", .rtfd),
+        ("public.rtf", .rtf),
+        ("public.html", .html)]
+
+    /// Not on the main thread: the HTML import has to run there and is waited for.
+    static func markdown(_ url: URL) throws -> String {
+        let name = url.lastPathComponent
+        let uti = try url.resourceValues(forKeys: [.contentTypeKey]).contentType
+        guard let type = types.first(where: { t in UTType(t.id).map { uti?.conforms(to: $0) ?? false } ?? false })?.type else {
+            throw MarkdownFile.Failure(message: "“\(name)” is not a document Save as Markdown can read.")
+        }
+        let s: NSAttributedString
+        do {
+            if type == .html {
+                let html = HTMLScrub.scrub(utf8(html: try Data(contentsOf: url)))
+                s = try DispatchQueue.main.sync {
+                    try NSAttributedString(data: html, options: [.documentType: NSAttributedString.DocumentType.html,
+                        .characterEncoding: String.Encoding.utf8.rawValue], documentAttributes: nil)
+                }
+            } else {
+                s = try NSAttributedString(url: url, options: [.documentType: type], documentAttributes: nil)
+            }
+        } catch {
+            throw MarkdownFile.Failure(message: "“\(name)” could not be read. \(error.localizedDescription)")
+        }
+        let md = SaveService.markdown(s, web: type == .html, plain: nil)
+        guard !md.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MarkdownFile.Failure(message: "“\(name)” has no text in it.")
+        }
+        return md
+    }
+
+    /// A saved page in whatever encoding it is, as UTF-8: the scrub reads ASCII tags and the import is told UTF-8, so
+    /// both must see the same characters. The order is HTML's: a byte order mark, UTF-8 when it is valid UTF-8, the
+    /// charset the page names in its first kilobyte, Windows-1252 when it names none.
+    static func utf8(html data: Data) -> Data {
+        let b = [UInt8](data.prefix(3))
+        if b.starts(with: [0xEF, 0xBB, 0xBF]) { return Data(data.dropFirst(3)) }
+        if b.starts(with: [0xFF, 0xFE]) || b.starts(with: [0xFE, 0xFF]), let s = String(data: data, encoding: .utf16) { return Data(s.utf8) }
+        if String(data: data, encoding: .utf8) != nil { return data }
+        let head = String(decoding: data.prefix(1024), as: UTF8.self)
+        var encoding = String.Encoding.windowsCP1252
+        if let r = head.range(of: #"(?<=charset=)["']?[A-Za-z0-9_:.\-]+"#, options: [.regularExpression, .caseInsensitive]) {
+            let cf = CFStringConvertIANACharSetNameToEncoding(head[r].trimmingCharacters(in: CharacterSet(charactersIn: "\"'")) as CFString)
+            if cf != kCFStringEncodingInvalidId { encoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf)) }
+        }
+        // A page that names one encoding and is written in another: read as Latin-1, where every byte is a character.
+        let s = String(data: data, encoding: encoding) ?? String(data: data, encoding: .isoLatin1) ?? ""
+        return Data(s.utf8)
     }
 }
 
@@ -550,12 +645,12 @@ enum HTMLScrub {
 /// helper stays, so the person can read it; saves go on beside it.
 final class ErrorPanel: NSObject {
     private var alert: NSAlert?
-    private var count = 0
+    private var selections = 0, files = 0
     private var reasons: [String] = []
     var isShown: Bool { alert != nil }
 
-    func add(_ reason: String) {
-        count += 1
+    func add(_ reason: String, file: Bool = false) {
+        if file { files += 1 } else { selections += 1 }
         if !reasons.contains(reason) { reasons.append(reason) }
         let a: NSAlert
         if let alert { a = alert } else {
@@ -565,7 +660,7 @@ final class ErrorPanel: NSObject {
             ok.target = self; ok.action = #selector(close)
             alert = a
         }
-        a.messageText = count == 1 ? "The selection was not saved." : "\(count) selections were not saved."
+        a.messageText = Self.message(selections: selections, files: files)
         // The distinct reasons, the latest last; a burst against a deleted folder is one line, not twenty.
         a.informativeText = reasons.suffix(5).joined(separator: "\n")
         a.layout()
@@ -577,6 +672,12 @@ final class ErrorPanel: NSObject {
 
     @objc func close() {
         alert?.window.orderOut(nil)
-        alert = nil; count = 0; reasons = []
+        alert = nil; selections = 0; files = 0; reasons = []
+    }
+
+    static func message(selections: Int, files: Int) -> String {
+        if files == 0 { return selections == 1 ? "The selection was not saved." : "\(selections) selections were not saved." }
+        if selections == 0 { return files == 1 ? "The file was not saved." : "\(files) files were not saved." }
+        return "\(selections + files) selections and files were not saved."
     }
 }
