@@ -96,6 +96,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     let window: NSWindow
     let saveTo = NSPopUpButton(frame: .zero, pullsDown: false)
     let copy = NSPopUpButton(frame: .zero, pullsDown: false)
+    var extensionLabel: NSTextField?
     private var keyMonitor: Any?
     // Screenshots of the window are taken off the person's screen (his rule: nothing appears on it unannounced):
     // `-hidden YES` shows it under the desktop picture and leaves the active app alone: screencapture -l still reads it,
@@ -138,10 +139,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let v = window.contentView!
         let W = Self.W, M = Self.M
 
-        func text(_ s: String, _ font: NSFont, _ color: NSColor, _ frame: NSRect, _ align: NSTextAlignment) {
+        @discardableResult func text(_ s: String, _ font: NSFont, _ color: NSColor, _ frame: NSRect, _ align: NSTextAlignment) -> NSTextField {
             let l = NSTextField(labelWithString: s)
             l.font = font; l.textColor = color; l.alignment = align; l.frame = frame
             v.addSubview(l)
+            return l
         }
         let vy = Self.versionY
         v.addSubview(AppIconView(frame: NSRect(x: (W - 64) / 2, y: vy + 16 + 26, width: 64, height: 64)))
@@ -158,14 +160,16 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         v.addSubview(updates)
 
         // A row: the label left at 13 pt, its small control right, both centred on the label's line.
-        func row(_ index: Int, _ label: String, _ control: NSControl) {
+        @discardableResult func row(_ index: Int, _ label: String, _ control: NSControl) -> NSTextField {
             let y = Self.topRow - Self.pitch * CGFloat(index)
-            text(label, .systemFont(ofSize: 13), .labelColor, NSRect(x: M, y: y, width: 150, height: 18), .left)
+            let l = text(label, .systemFont(ofSize: 13), .labelColor, NSRect(x: M, y: y, width: 150, height: 18), .left)
+            control.setAccessibilityTitleUIElement(l)   // VoiceOver: «Copy», not the popup's value alone
             control.controlSize = .small
             control.font = .systemFont(ofSize: 11)
             control.refusesFirstResponder = true
             v.addSubview(control)
             place(control, y: y)
+            return l
         }
         saveTo.autoenablesItems = false
         saveTo.target = self; saveTo.action = #selector(saveToChanged)
@@ -178,7 +182,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         safari.bezelStyle = .rounded
         row(0, "Save To", saveTo)
         row(1, "Copy", copy)
-        row(2, "Safari Extension", safari)
+        extensionLabel = row(2, "Safari Extension", safari)
 
         var x = M
         for (label, url) in [("Herman Harazha", "https://geragaraza.com"), ("GitHub", "https://github.com/geragarazagh/save-as-markdown")] {
@@ -259,11 +263,26 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         place(copy, y: Self.topRow - Self.pitch)
     }
 
+    /// An extension that is off is why nothing happens in Safari, and only Safari's settings turn it on: said the way Fully
+    /// says it of macOS's double-click. Asked each time the window comes to the front, since the switch is flipped elsewhere.
+    func refreshExtension() {
+        SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: "com.geragaraza.SaveAsMarkdown.Extension") { [weak self] state, _ in
+            DispatchQueue.main.async {
+                guard let label = self?.extensionLabel, let state else { return }   // unknown: nothing is claimed
+                label.stringValue = state.isEnabled ? "Safari Extension" : "Safari Extension: Off"
+                label.textColor = state.isEnabled ? .labelColor : .systemRed
+            }
+        }
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) { refreshExtension() }
+
     @objc func saveToChanged() {
         guard let value = saveTo.selectedItem?.representedObject as? String else { return }
         if value == "other" { chooseFolder(); return }
         Settings.saveTo = value
-        if value == "none" { Settings.copy = "markdown" }   // the invariant kept in the store, not only on screen
+        // Copy is not touched: effectiveCopy gives the Markdown while there is no file, and the person's choice is back
+        // with the file (it was overwritten for good until 2026-12-22).
         refresh()
     }
 
