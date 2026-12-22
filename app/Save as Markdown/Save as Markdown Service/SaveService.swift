@@ -154,7 +154,26 @@ enum MarkdownWriter {
         var out: [String] = []
         var table: (id: ObjectIdentifier, rows: [Int: [Int: String]])? = nil
         var pos = 0
-        var lastWasHeading = false, lastWasList = false, lastSpacing: CGFloat = 0
+        var lastWasHeading = false, lastWasList = false, lastSpacing: CGFloat = 0, codeSpacing: CGFloat = 0
+        // Lines of code met in a row, and the empty lines after the last of them: those are the block's own when more code
+        // follows, and the text's when it does not.
+        var code: [String] = [], codeBlanks = 0, codeInline = ""
+        func flushCode() {
+            guard !code.isEmpty else { return }
+            if code.count > 1 {
+                if let last = out.last, !last.isEmpty { out.append("") }
+                out.append(fenced(code))
+                out.append("")
+                lastWasHeading = false; lastWasList = false; lastSpacing = 0
+            } else {
+                // One line of code is written as before: a word in code on its own line looks the same to the source app.
+                if let last = out.last, !last.isEmpty, lastWasHeading || lastWasList || lastSpacing > 0 { out.append("") }
+                out.append(codeInline)
+                lastWasHeading = false; lastWasList = false; lastSpacing = codeSpacing
+            }
+            out.append(contentsOf: Array(repeating: "", count: codeBlanks))
+            code = []; codeBlanks = 0
+        }
         func flushTable() {
             guard let t = table else { return }
             if let last = out.last, !last.isEmpty { out.append("") }
@@ -172,6 +191,7 @@ enum MarkdownWriter {
                                            : (para.length > 0 ? s.attribute(.paragraphStyle, at: para.location, effectiveRange: nil) as? NSParagraphStyle : nil)
             // Tables: every cell is its own paragraph carrying an NSTextTableBlock.
             if let cell = style?.textBlocks.last as? NSTextTableBlock {
+                flushCode()
                 let id = ObjectIdentifier(cell.table)
                 if table?.id != id { flushTable(); table = (id, [:]) }
                 let inline = inlineMarkdown(s, content, web: web).replacingOccurrences(of: "|", with: "\\|")
@@ -180,7 +200,22 @@ enum MarkdownWriter {
                 continue
             }
             if table != nil { flushTable(); lastWasHeading = false; lastWasList = false; lastSpacing = 0 }
-            if content.length == 0 { out.append(""); continue }
+            if content.length == 0 {
+                if code.isEmpty { out.append("") } else { codeBlanks += 1 }
+                continue
+            }
+            if style?.textLists.isEmpty ?? true, isCode(s, content), headingLevel(s, content, body) == nil {
+                if code.isEmpty {
+                    codeInline = inlineMarkdown(s, content, web: web)
+                    // The space above the first line decides, as for any other paragraph, whether it stands apart.
+                    if (style?.paragraphSpacingBefore ?? 0) > 0, let last = out.last, !last.isEmpty { out.append("") }
+                }
+                code.append(contentsOf: Array(repeating: "", count: codeBlanks)); codeBlanks = 0
+                code.append(contentsOf: codeText(text.substring(with: content)))
+                codeSpacing = style?.paragraphSpacing ?? 0
+                continue
+            }
+            flushCode()
             var line = inlineMarkdown(s, content, web: web)
             var lead = ""
             if let lists = style?.textLists, let list = lists.last {
@@ -208,11 +243,47 @@ enum MarkdownWriter {
             out.append(lead + line)
             lastWasHeading = isHeading; lastWasList = isList; lastSpacing = style?.paragraphSpacing ?? 0
         }
+        flushCode()
         flushTable()
-        // At most one blank line in a row; none at the ends.
-        var md = out.joined(separator: "\n")
-        while md.contains("\n\n\n") { md = md.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
-        return md.trimmingCharacters(in: .newlines) + "\n"
+        // At most one blank line in a row; none at the ends. Counted over the pieces, each a paragraph, a table or a
+        // whole block of code, not over the text: the blank lines inside a block are the code's own and stay.
+        var pieces: [String] = []
+        for p in out where !(p.isEmpty && (pieces.last?.isEmpty ?? true)) { pieces.append(p) }
+        return pieces.joined(separator: "\n").trimmingCharacters(in: .newlines) + "\n"
+    }
+
+    /// A line of code: every visible character in a fixed-width font, and no link in it. A list of links set in code
+    /// (the index of a reference page) stays text, since a link inside a code block is lost.
+    static func isCode(_ s: NSAttributedString, _ r: NSRange) -> Bool {
+        let text = s.string as NSString
+        var all = true, seen = false
+        s.enumerateAttributes(in: r) { a, run, stop in
+            if a[.link] != nil { all = false; stop.pointee = true; return }
+            // Spaces and tabs say nothing: some apps leave them in the font of the text around.
+            guard !text.substring(with: run).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            seen = true
+            if !((a[.font] as? NSFont)?.fontDescriptor.symbolicTraits.contains(.monoSpace) ?? false) { all = false; stop.pointee = true }
+        }
+        return all && seen
+    }
+
+    /// The characters of a line of code as they are, its indentation too: a soft line break starts a new line, and the
+    /// no-break spaces web pages indent code with become spaces, which is what a compiler takes.
+    static func codeText(_ t: String) -> [String] {
+        t.replacingOccurrences(of: "\u{FFFC}", with: "").replacingOccurrences(of: "\u{00A0}", with: " ")
+            .components(separatedBy: "\u{2028}")
+    }
+
+    /// Lines of code as one fenced block. The fence is longer than any run of backticks inside, so code that itself
+    /// holds a fence (a Markdown example) does not end the block early.
+    static func fenced(_ lines: [String]) -> String {
+        var longest = 0, run = 0
+        for c in lines.joined(separator: "\n") {
+            run = c == "`" ? run + 1 : 0
+            longest = max(longest, run)
+        }
+        let fence = String(repeating: "`", count: max(3, longest + 1))
+        return ([fence] + lines + [fence]).joined(separator: "\n")
     }
 
     /// The size most of the characters are set in: the body text, against which headings are measured.
