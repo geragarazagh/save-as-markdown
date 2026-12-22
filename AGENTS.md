@@ -7,7 +7,7 @@ Save as Markdown puts «Save as Markdown» into the right-click menu: in Safari 
 - `app/Save as Markdown/Save as Markdown/AppDelegate.swift` — the app: the settings window built in code (icon, name, version, Check for Updates…, Save To, Copy, Safari Extension, links, Quit). Closing the window quits the app; on every launch it registers the Services helper with Launch Services.
 - `Updates.swift` — Sparkle 2, checking while the app runs (the window is open), at most once a day, never after a save.
 - `Shared/MarkdownFile.swift` — settings in the app group `4PWXU4KC48.com.geragaraza.SaveAsMarkdown` and the one writer (no overwrite, file names sanitised).
-- `Save as Markdown Extension/` — the Safari Web Extension: `extract.js` (page to Markdown, YouTube transcripts), `defuddle.js` (vendored, pinned by sha256 in `build`), `background.js`; the native handler calls `MarkdownFile.deliver`.
+- `Save as Markdown Extension/` — the Safari Web Extension: `extract.js` (page to Markdown with its author and dates in the header, YouTube transcripts), `defuddle.js` (vendored, pinned by sha256 in `build`), `background.js`; the native handler calls `MarkdownFile.deliver`.
 - `Save as Markdown Service/` — the windowless Services helper (`SaveService.swift`: HTML scrubbed of every fetching reference before import), built by `./build` with swiftc.
 
 ## Build
