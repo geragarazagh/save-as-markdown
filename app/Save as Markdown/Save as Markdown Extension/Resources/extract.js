@@ -39,20 +39,21 @@
     if (real.getUTCMonth() !== mo - 1 || real.getUTCDate() !== +da) return "";
     return +y >= 1000 && real.getTime() < Date.now() + 864e5 ? `${y}-${mo}-${da}` : "";
   }
-  // The page's own «last changed»: schema.org's dateModified, else the meta tag. Defuddle reports only the first date,
-  // and on a page that lives for years (Wikipedia, documentation) that one alone would call a fresh text old.
-  function modified(schema) {
+  // Only the dates a page states as its own, in schema.org's words or a meta tag. Defuddle's date falls back on the first
+  // <time> it meets, which on a list is some entry's and on MDN the last change (seen 2026-12-23): no date rather than that.
+  function dated(schema, key, metas) {
     const find = (o, depth) => {
       if (!o || typeof o !== "object" || depth > 4) return "";
-      if (typeof o.dateModified === "string") return o.dateModified;
+      if (typeof o[key] === "string") return o[key];
       for (const v of Array.isArray(o) ? o : [o["@graph"], o.mainEntity]) { const d = find(v, depth + 1); if (d) return d; }
       return "";
     };
-    const meta = document.querySelector('meta[property="article:modified_time"], meta[property="og:updated_time"]');
+    const meta = document.querySelector(metas.map((m) => `meta[property="${m}"], meta[name="${m}"], meta[itemprop="${m}"]`).join(", "));
     return find(schema, 0) || (meta ? meta.getAttribute("content") : "");
   }
   function facts(r) {
-    const by = clean(r.author), first = day(r.published), last = day(modified(r.schemaOrgData));
+    const by = clean(r.author), first = day(dated(r.schemaOrgData, "datePublished", ["article:published_time", "datePublished", "dc.date", "date"])),
+      last = day(dated(r.schemaOrgData, "dateModified", ["article:modified_time", "og:updated_time", "dateModified"]));
     const parts = [];
     // Some pages put a profile's address where the name belongs (article:author is often a Facebook link).
     if (/\p{L}/u.test(by) && by.length <= 120 && !/:\/\//.test(by)) parts.push(`by ${by}`);
