@@ -213,7 +213,9 @@ enum DocumentFile {
                         .characterEncoding: String.Encoding.utf8.rawValue], documentAttributes: nil)
                 }
             } else {
-                s = try NSAttributedString(url: url, options: [.documentType: type], documentAttributes: nil)
+                let read = try NSMutableAttributedString(url: url, options: [.documentType: type], documentAttributes: nil)
+                if type == .officeOpenXML || type == .openDocument, let data = try? Data(contentsOf: url) { StyledHeadings.mark(read, in: data) }
+                s = read
             }
         } catch {
             throw MarkdownFile.Failure(message: "“\(name)” could not be read. \(error.localizedDescription)")
@@ -242,6 +244,118 @@ enum DocumentFile {
         // A page that names one encoding and is written in another: read as Latin-1, where every byte is a character.
         let s = String(data: data, encoding: encoding) ?? String(data: data, encoding: .isoLatin1) ?? ""
         return Data(s.utf8)
+    }
+}
+
+/// The headings of a Word or OpenDocument file. Both name them (a style, an outline level), and macOS's importer passes on
+/// at most their size (27.3: every heading of a Word file comes as plain body text), so they are looked up in the file itself and put on the paragraphs the importer made, found
+/// by their words, in order. A paragraph not found stays text. Opus 5.6, 2026-12-23.
+enum StyledHeadings {
+    static func mark(_ s: NSMutableAttributedString, in file: Data) {
+        guard let body = Zip.entry("word/document.xml", in: file) ?? Zip.entry("content.xml", in: file) else { return }
+        let levels = Zip.entry("word/styles.xml", in: file).map(Styles.levels) ?? { _ in nil }, text = s.string as NSString
+        var from = 0
+        for h in Paragraphs.headings(body, levels) {
+            var at = from
+            while at < text.length {
+                let p = text.paragraphRange(for: NSRange(location: at, length: 0))
+                at = NSMaxRange(p)
+                guard plain(text.substring(with: p)) == h.text else { continue }
+                let style = (s.attribute(.paragraphStyle, at: p.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+                style.headerLevel = h.level
+                s.addAttribute(.paragraphStyle, value: style, range: p)
+                from = at
+                break
+            }
+        }
+    }
+
+    private static func plain(_ t: String) -> String { t.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+
+    /// Style id to heading level: the style's outline level, or the one it is based on; the title is a first level.
+    private final class Styles: NSObject, XMLParserDelegate {
+        private var level: [String: Int] = [:], base: [String: String] = [:], id = ""
+        static func levels(_ xml: Data) -> (String) -> Int? {
+            let d = Styles(), p = XMLParser(data: xml)
+            p.delegate = d; p.parse()
+            return { id in
+                var id = id
+                for _ in 0..<20 { if let l = d.level[id] { return l < 9 ? min(l + 1, 6) : nil }; guard let b = d.base[id] else { return nil }; id = b }
+                return nil
+            }
+        }
+        func parser(_ p: XMLParser, didStartElement e: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String]) {
+            switch e {
+            case "w:style": id = a["w:type"] == "paragraph" ? a["w:styleId"] ?? "" : ""
+            case "w:name" where !id.isEmpty:
+                // Word's own names are English in every language of Word; LibreOffice writes them without a level.
+                let name = a["w:val"]?.lowercased() ?? ""
+                if name == "title" { level[id] = 0 } else if name.hasPrefix("heading "), let n = Int(name.dropFirst(8)), n > 0 { level[id] = n - 1 }
+            case "w:basedOn" where !id.isEmpty: base[id] = a["w:val"]
+            case "w:outlineLvl" where !id.isEmpty: level[id] = a["w:val"].flatMap(Int.init)
+            default: break
+            }
+        }
+    }
+
+    private final class Paragraphs: NSObject, XMLParserDelegate {
+        private var out: [(level: Int, text: String)] = [], text = "", level: Int?, inText = false
+        private let levels: (String) -> Int?
+        private init(_ l: @escaping (String) -> Int?) { levels = l }
+        static func headings(_ xml: Data, _ levels: @escaping (String) -> Int?) -> [(level: Int, text: String)] {
+            let d = Paragraphs(levels), p = XMLParser(data: xml)
+            p.delegate = d; p.parse()
+            return d.out
+        }
+        func parser(_ p: XMLParser, didStartElement e: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String]) {
+            switch e {
+            case "w:p": text = ""; level = nil
+            case "w:pStyle": level = a["w:val"].flatMap(levels)
+            case "w:outlineLvl": if let l = a["w:val"].flatMap(Int.init) { level = l < 9 ? min(l + 1, 6) : nil }
+            case "w:t": inText = true
+            case "text:h": text = ""; level = a["text:outline-level"].flatMap(Int.init).map { min($0, 6) } ?? 1; inText = true
+            case "w:tab", "w:br", "text:tab", "text:line-break", "text:s": text += " "
+            default: break
+            }
+        }
+        func parser(_ p: XMLParser, foundCharacters s: String) { if inText { text += s } }
+        func parser(_ p: XMLParser, didEndElement e: String, namespaceURI: String?, qualifiedName: String?) {
+            if e == "w:t" || e == "text:h" { inText = false }
+            guard e == "w:p" || e == "text:h" else { return }
+            let t = StyledHeadings.plain(text)
+            if let level, !t.isEmpty { out.append((level, t)) }
+            level = nil
+        }
+    }
+
+    /// One file out of a zip, stored or deflated: Foundation reads none.
+    private enum Zip {
+        static func entry(_ name: String, in d: Data) -> Data? {
+            let d = Data(d)   // indices from 0
+            func n(_ at: Int, _ bytes: Int) -> Int? {
+                guard at >= 0, at + bytes <= d.count else { return nil }
+                return (0..<bytes).reduce(0) { $0 | Int(d[at + $1]) << (8 * $1) }
+            }
+            // The directory's end stands at the file's end, before a comment of 64 KB at most.
+            var end = d.count - 22
+            while end >= max(0, d.count - 65_557), n(end, 4) != 0x0605_4B50 { end -= 1 }
+            guard n(end, 4) == 0x0605_4B50, let count = n(end + 10, 2), var at = n(end + 16, 4) else { return nil }
+            for _ in 0..<count {
+                guard n(at, 4) == 0x0201_4B50, let method = n(at + 10, 2), let packed = n(at + 20, 4), let size = n(at + 24, 4),
+                      let nameLength = n(at + 28, 2), let extra = n(at + 30, 2), let comment = n(at + 32, 2), let local = n(at + 42, 4),
+                      at + 46 + nameLength <= d.count else { return nil }
+                if d.subdata(in: at + 46..<at + 46 + nameLength) == Data(name.utf8) {
+                    guard let a = n(local + 26, 2), let b = n(local + 28, 2), local + 30 + a + b + packed <= d.count else { return nil }
+                    let raw = d.subdata(in: local + 30 + a + b..<local + 30 + a + b + packed)
+                    if method == 0 { return raw }
+                    // 256 MB: a file made to swell without end is left without headings.
+                    guard method == 8, size < 268_435_456, let out = try? (raw as NSData).decompressed(using: .zlib) as Data, out.count == size else { return nil }
+                    return out
+                }
+                at += 46 + nameLength + extra + comment
+            }
+            return nil
+        }
     }
 }
 
@@ -380,6 +494,8 @@ enum MarkdownWriter {
     /// A short paragraph set wholly bigger than the body text is a heading; bold at body size stays emphasis.
     static func headingLevel(_ s: NSAttributedString, _ r: NSRange, _ body: CGFloat) -> Int? {
         guard r.length <= 200, body > 0 else { return nil }
+        // The source's own word for it (a web page's h1, a document's style) before any guess by size.
+        if r.length > 0, let l = (s.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle)?.headerLevel, l > 0 { return min(l, 6) }
         var size: CGFloat = .greatestFiniteMagnitude
         s.enumerateAttribute(.font, in: r) { v, _, _ in size = min(size, (v as? NSFont)?.pointSize ?? body) }
         let k = size / body
