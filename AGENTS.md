@@ -1,6 +1,6 @@
 # AGENTS.md — Save as Markdown (windowed edition)
 
-Save as Markdown puts «Save as Markdown» into the right-click menu: in Safari (a Safari Web Extension) it saves the page, a YouTube video with its transcript included; on selected text in any app (a Services item) it saves the selection; each as «YYYY-MM-DD HH-MM-SS Title.md». This edition has one small settings window. The CLI edition (geragarazagh/save-as-markdown-cli) is a copy of this source with the window cut out and every setting a command; a fix in the function code (the extension's Resources and handler, the Services helper, `Shared/MarkdownFile.swift`) goes into both repos.
+Save as Markdown puts «Save as Markdown» into the right-click menu: in Safari (a Safari Web Extension) it saves the page, a YouTube video with its transcript included; on selected text in any app (a Services item) it saves the selection; on documents in Finder (the same item: docx, doc, odt, rtf, rtfd, html) it saves their text; each as «YYYY-MM-DD HH-MM-SS Title.md». This edition has one small settings window. The CLI edition (geragarazagh/save-as-markdown-cli) is a copy of this source with the window cut out and every setting a command; a fix in the function code (the extension's Resources and handler, the Services helper, `Shared/MarkdownFile.swift`) goes into both repos.
 
 ## Architecture
 
