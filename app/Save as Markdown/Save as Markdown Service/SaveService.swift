@@ -301,7 +301,8 @@ enum MarkdownWriter {
             if style?.textLists.isEmpty ?? true, monospaced(s, content), headingLevel(s, content, body) == nil, !hasLink(s, content),
                inCode || nextIsCode(s, text, pos) {
                 inCode = true
-                code.append(text.substring(with: content).replacingOccurrences(of: "\u{2028}", with: "\n"))
+                code.append(text.substring(with: content).replacingOccurrences(of: "\u{2028}", with: "\n")
+                    .replacingOccurrences(of: "\u{00A0}", with: " "))   // pages indent code with no-break spaces, which no compiler takes
                 continue
             }
             flushCode()
