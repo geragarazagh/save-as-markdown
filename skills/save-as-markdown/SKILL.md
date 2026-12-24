@@ -7,7 +7,7 @@ compatibility: "Apple silicon Mac, macOS 13+."
 
 # Save as Markdown
 
-A right-click saves the Safari page as Markdown (YouTube: the video's transcript included), or the selected text of any app through the Services menu, into a file «YYYY-MM-DD HH-MM-SS Title.md». Title is the page's title in Safari, the selection's first line elsewhere. The same item on documents in Finder (docx, doc, odt, rtf, rtfd, html; several at once too) saves their text, each under the document's name, with headings and list numbers from Word and OpenDocument files (rtf: list numbers, headings only as far as their size shows them; doc: the same of headings, and its list numbers are lost, so save it as docx first; footnotes and equations are not kept); the documents stay as they are.
+A right-click saves the Safari page as Markdown (YouTube: the video's transcript included), or the selected text of any app through the Services menu, into a file «YYYY-MM-DD HH-MM-SS Title.md». Title is the page's title in Safari, the selection's first line elsewhere. The same item on documents in Finder (docx, doc, odt, rtf, rtfd, html; several at once too) saves their text, each under the document's name, with headings and list numbers from Word and OpenDocument files (rtf and rtfd: list numbers, headings only as far as their size shows them; doc: the same of headings, and its list numbers are lost, so save it as docx first; footnotes and equations are not kept); the documents stay as they are.
 
 ## Install
 
