@@ -1,6 +1,6 @@
 ---
 name: save-as-markdown
-description: "Installs and explains Save as Markdown for Mac, windowed edition: «Save as Markdown» in the right-click menu saves a Safari page (YouTube with its transcript) text selected in any app, or documents picked in Finder (docx, doc, odt, rtf, html) as a .md file; where files go and what is copied are set in its small window. Use when installing it, checking why a save did not appear, or choosing between the windowed and the CLI edition."
+description: "Installs and explains Save as Markdown for Mac, windowed edition: «Save as Markdown» in the right-click menu saves a Safari page (YouTube with its transcript), text selected in any app, or documents picked in Finder (docx, doc, odt, rtf, html) as a .md file; where files go and what is copied are set in its small window. Use when installing it, checking why a save did not appear, or choosing between the windowed and the CLI edition."
 license: MIT
 compatibility: "Apple silicon Mac, macOS 13+."
 ---
