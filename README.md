@@ -2,7 +2,7 @@
 
 # Save as Markdown
 
-Markdown clipper for Mac: a right-click saves a Safari page, a YouTube video with its transcript, or text selected in any app as a .md file.
+A right-click saves a Safari page, a YouTube video with its transcript, or text selected in any app as a .md file.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/scene.webp"><img src="docs/scene-light.webp" width="830" alt="Safari on the National Archives’ transcription of the Declaration of Independence, the text Michael Hart typed in 1971 as the first Project Gutenberg e-book; the page’s right-click menu open with Save as Markdown highlighted under Reload Page, Save Page As… and Print Page…"></picture>
 
